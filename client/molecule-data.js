@@ -2350,6 +2350,8 @@ export default {
     C19H19N7O6: ['Folate'],
     C19H20ClNO: ['Ecopipam'],
     C19H20FNO3: ['Paroxetine'],
+    C19H20N2O2: ['Phenylbutazone'],
+    C19H20N2O3: ['Oxyphenbutazone'],
     C19H20N2O3S: ['Pioglitazone'],
     C19H20N4: ['Bilane'],
     C19H20N4O: ['Niraparib'],
