@@ -369,7 +369,10 @@ export default class Molecule {
         const upper = search.toUpperCase();
         for (const formula in moleculeData) {
             for (const name of moleculeData[formula]) {
-                if (name.toUpperCase().includes(upper)) {
+                const upperName = name.toUpperCase();
+                // Oxidation states are optional, so "copper oxide" finds "Copper(I) oxide".
+                const plainName = upperName.replace(/\([IV, ]+\)/g, '');
+                if (upperName.includes(upper) || plainName.includes(upper)) {
                     common.pushTo(molecules, formula, name);
                 }
             }
