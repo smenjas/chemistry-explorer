@@ -277,6 +277,9 @@ export default class MoleculeTest {
             [[' '], {}],
             [['bifluoride'], {NaHF2: ['Sodium bifluoride'], KHF2: ['Potassium bifluoride']}],
             [['triazan'], {H5N3: ['Triazane']}],
+            [['copper thiocyanate'], {CuSCN: ['Copper(I) thiocyanate'], CuC2N2S2: ['Copper(II) thiocyanate']}],
+            [['copper(i) thiocyanate'], {CuSCN: ['Copper(I) thiocyanate']}],
+            [['cerium oxide'], {CeO2: ['Cerium(IV) oxide'], Ce2O3: ['Cerium(III) oxide'], Ce3O4: ['Cerium(III, IV) oxide']}],
         ];
 
         return Test.run(Molecule.findNames, tests);
