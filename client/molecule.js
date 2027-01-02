@@ -301,13 +301,380 @@ export default class Molecule {
         return formulas;
     }
 
+    static #symbolsByLower = null;
+
+    /**
+     * Get a map from lowercase element symbols to properly cased symbols.
+     *
+     * @returns {Map<string, string>} Properly cased element symbols, keyed by lowercase symbol
+     * @private
+     */
+    static #getSymbolsByLower() {
+        if (Molecule.#symbolsByLower === null) {
+            Molecule.#symbolsByLower = new Map();
+            for (const symbol in Element.symbols) {
+                Molecule.#symbolsByLower.set(symbol.toLowerCase(), symbol);
+            }
+        }
+        return Molecule.#symbolsByLower;
+    }
+
+    static #canonicalMap = null;
+
+    /**
+     * Build a canonical sorted formula key for equivalence matching.
+     *
+     * @param {string} formula - A properly cased molecular or semistructural formula
+     * @returns {string} A canonical sorted molecular formula
+     */
+    static getCanonicalKey(formula) {
+        const normalized = formula.replaceAll('[', '(').replaceAll(']', ')');
+        if (normalized.includes('(')) {
+            return Molecule.convertFormula(normalized, true);
+        }
+        return Molecule.combine(Molecule.sortElements(Molecule.parse(normalized)));
+    }
+
+    /**
+     * Get a map from canonical sorted formulas to matching database formulas.
+     *
+     * @returns {Map<string, Array<string>>} Database formulas, keyed by canonical formula
+     * @private
+     */
+    static #getCanonicalMap() {
+        if (Molecule.#canonicalMap === null) {
+            Molecule.#canonicalMap = new Map();
+            for (const formula in moleculeData) {
+                const key = Molecule.getCanonicalKey(formula);
+                if (!Molecule.#canonicalMap.has(key)) {
+                    Molecule.#canonicalMap.set(key, []);
+                }
+                Molecule.#canonicalMap.get(key).push(formula);
+            }
+        }
+        return Molecule.#canonicalMap;
+    }
+
+    /**
+     * Tokenize and validate the structural syntax of a potential chemical formula.
+     *
+     * @param {string} input - A trimmed candidate formula string
+     * @returns {Array<{type: string, value: string}>|null} Tokens, or null if syntactically invalid
+     * @private
+     */
+    static #tokenizeFormula(input) {
+        if (!input || !/^[A-Za-z0-9()[\]]+$/.test(input)) {
+            return null;
+        }
+
+        const tokens = [];
+        const stack = [];
+        const hasTermStack = [false];
+        let canHaveCount = false;
+        let i = 0;
+
+        while (i < input.length) {
+            const ch = input[i];
+            if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
+                let end = i + 1;
+                while (end < input.length && (
+                    (input[end] >= 'A' && input[end] <= 'Z') ||
+                    (input[end] >= 'a' && input[end] <= 'z')
+                )) {
+                    end++;
+                }
+                tokens.push({ type: 'letters', value: input.slice(i, end) });
+                hasTermStack[hasTermStack.length - 1] = true;
+                canHaveCount = true;
+                i = end;
+            }
+            else if (ch >= '0' && ch <= '9') {
+                if (!canHaveCount || ch === '0') {
+                    return null;
+                }
+                let end = i + 1;
+                while (end < input.length && input[end] >= '0' && input[end] <= '9') {
+                    end++;
+                }
+                tokens.push({ type: 'number', value: input.slice(i, end) });
+                canHaveCount = false;
+                i = end;
+            }
+            else if (ch === '(' || ch === '[') {
+                tokens.push({ type: 'open', value: ch });
+                stack.push(ch === '(' ? ')' : ']');
+                hasTermStack.push(false);
+                canHaveCount = false;
+                i++;
+            }
+            else {
+                if (stack.length === 0 || stack.pop() !== ch || !hasTermStack.pop()) {
+                    return null;
+                }
+                tokens.push({ type: 'close', value: ch });
+                hasTermStack[hasTermStack.length - 1] = true;
+                canHaveCount = true;
+                i++;
+            }
+        }
+
+        if (stack.length !== 0 || !hasTermStack[0]) {
+            return null;
+        }
+        return tokens;
+    }
+
+    /**
+     * Check whether a letter run is already strictly valid with exact casing.
+     *
+     * @param {string} letters - A sequence of ASCII letters
+     * @returns {boolean} True if every symbol has valid element casing
+     * @private
+     */
+    static #isStrictElementRun(letters) {
+        if (!/^([A-Z][a-z]?)+$/.test(letters)) {
+            return false;
+        }
+        for (const match of letters.matchAll(/[A-Z][a-z]?/g)) {
+            if (!(match[0] in Element.symbols)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Build a reachability DP table indicating whether each suffix of a letter run
+     * can be segmented into valid element symbols regardless of letter case.
+     *
+     * @param {string} letters - A sequence of ASCII letters
+     * @returns {Array<boolean>} DP reachability table of length letters.length + 1
+     * @private
+     */
+    static #buildSegmentationTable(letters) {
+        const symbols = Molecule.#getSymbolsByLower();
+        const lower = letters.toLowerCase();
+        const n = lower.length;
+        const dp = new Array(n + 1).fill(false);
+        dp[n] = true;
+
+        for (let i = n - 1; i >= 0; i--) {
+            if (dp[i + 1] && symbols.has(lower[i])) {
+                dp[i] = true;
+            }
+            else if (i + 2 <= n && dp[i + 2] && symbols.has(lower.slice(i, i + 2))) {
+                dp[i] = true;
+            }
+        }
+
+        return dp;
+    }
+
+    /**
+     * Segment a letter run into properly cased element symbol sequences.
+     *
+     * @param {string} letters - A sequence of ASCII letters
+     * @param {integer} [maxResults=32] - Maximum candidate segmentations to collect
+     * @returns {Array<string>} Valid properly cased symbol sequences
+     * @private
+     */
+    static #segmentLetters(letters, maxResults = 32) {
+        const symbols = Molecule.#getSymbolsByLower();
+        const lower = letters.toLowerCase();
+        const n = lower.length;
+        const dp = Molecule.#buildSegmentationTable(letters);
+        if (!dp[0]) {
+            return [];
+        }
+
+        const results = [];
+        const backtrack = (index, prefix) => {
+            if (results.length >= maxResults) {
+                return;
+            }
+            if (index === n) {
+                results.push(prefix);
+                return;
+            }
+
+            const one = (dp[index + 1] && symbols.has(lower[index]))
+                ? symbols.get(lower[index])
+                : null;
+            const two = (index + 2 <= n && dp[index + 2] && symbols.has(lower.slice(index, index + 2)))
+                ? symbols.get(lower.slice(index, index + 2))
+                : null;
+
+            const choices = [];
+            if (two && letters.slice(index, index + 2) === two) {
+                choices.push([index + 2, two]);
+                if (one) {
+                    choices.push([index + 1, one]);
+                }
+            }
+            else {
+                if (one) {
+                    choices.push([index + 1, one]);
+                }
+                if (two) {
+                    choices.push([index + 2, two]);
+                }
+            }
+
+            for (const [nextIndex, symbol] of choices) {
+                backtrack(nextIndex, prefix + symbol);
+                if (results.length >= maxResults) {
+                    return;
+                }
+            }
+        };
+
+        backtrack(0, '');
+        return results;
+    }
+
+    /**
+     * Determine whether an arbitrary string looks like a chemical formula,
+     * regardless of letter case.
+     *
+     * @param {string} input - The string to test
+     * @returns {boolean} True if the input can be interpreted as a chemical formula
+     */
+    static isFormula(input) {
+        if (typeof input !== 'string') {
+            return false;
+        }
+        const trimmed = input.trim();
+        const tokens = Molecule.#tokenizeFormula(trimmed);
+        if (!tokens) {
+            return false;
+        }
+
+        for (const token of tokens) {
+            if (token.type === 'letters' && !Molecule.#buildSegmentationTable(token.value)[0]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Detect and convert a string of any letter case into properly cased
+     * candidate chemical formulas, ordered from most likely to least likely.
+     *
+     * @param {string} input - The string to inspect
+     * @param {integer} [maxResults=64] - Maximum candidate formulas to return
+     * @returns {Array<string>} Properly cased candidate formulas, or an empty array
+     */
+    static detectFormulas(input, maxResults = 64) {
+        if (typeof input !== 'string') {
+            return [];
+        }
+        const trimmed = input.trim();
+        const tokens = Molecule.#tokenizeFormula(trimmed);
+        if (!tokens) {
+            return [];
+        }
+
+        const hasUpper = /[A-Z]/.test(trimmed);
+        const hasLower = /[a-z]/.test(trimmed);
+        const isMixedCase = hasUpper && hasLower;
+
+        // Preserve exact casing when mixed-case input is already a valid formula.
+        if (isMixedCase && tokens.every(token =>
+            token.type !== 'letters' || Molecule.#isStrictElementRun(token.value)
+        )) {
+            return [trimmed];
+        }
+
+        let combinations = [''];
+        for (const token of tokens) {
+            if (token.type !== 'letters') {
+                combinations = combinations.map(prefix => prefix + token.value);
+                continue;
+            }
+
+            const segments = Molecule.#segmentLetters(token.value, maxResults);
+            if (segments.length === 0) {
+                return [];
+            }
+
+            const next = [];
+            for (const prefix of combinations) {
+                for (const segment of segments) {
+                    next.push(prefix + segment);
+                    if (next.length >= maxResults) {
+                        break;
+                    }
+                }
+                if (next.length >= maxResults) {
+                    break;
+                }
+            }
+            combinations = next;
+        }
+
+        if (combinations.length <= 1) {
+            return combinations;
+        }
+
+        const canonicalMap = Molecule.#getCanonicalMap();
+        const score = candidate => {
+            let value = 0;
+            if (candidate === trimmed) {
+                value += 4;
+            }
+            if (candidate in moleculeData) {
+                value += 2;
+            }
+            else if (canonicalMap.has(Molecule.getCanonicalKey(candidate))) {
+                value += 1;
+            }
+            return value;
+        };
+
+        return combinations.toSorted((a, b) => score(b) - score(a));
+    }
+
+    /**
+     * Convert a string of any letter case into the most likely properly cased
+     * chemical formula.
+     *
+     * @param {string} input - The string to normalize
+     * @returns {string|null} A properly cased chemical formula, or null if invalid
+     */
+    static normalizeFormula(input) {
+        const candidates = Molecule.detectFormulas(input);
+        return candidates.length > 0 ? candidates[0] : null;
+    }
+
+    /**
+     * Check whether a properly cased formula contains a properly cased
+     * candidate formula at a valid element boundary.
+     *
+     * @param {string} formula - A properly cased molecular formula
+     * @param {string} candidate - A properly cased candidate substring
+     * @returns {boolean} True if candidate occurs at an element boundary in formula
+     * @private
+     */
+    static #containsFormulaSegment(formula, candidate) {
+        let index = formula.indexOf(candidate);
+        while (index !== -1) {
+            const after = formula[index + candidate.length];
+            if (!after || after < 'a' || after > 'z') {
+                return true;
+            }
+            index = formula.indexOf(candidate, index + 1);
+        }
+        return false;
+    }
+
     static #foundFormulas = {};
 
     /**
-     * Find molecules by formula.
+     * Find molecules by formula, regardless of letter case.
      *
      * @param {string} search - The search query
-     * @param {Array<string>} Molecular formulas that include the query
+     * @returns {Array<string>} Molecular formulas that match the query
      */
     static findFormulas(search) {
         search = search.trim();
@@ -317,16 +684,45 @@ export default class Molecule {
         if (search in Molecule.#foundFormulas) {
             return Molecule.#foundFormulas[search];
         }
-        const formulas = [];
-        const upper = search.toUpperCase();
 
-        for (const formula in moleculeData) {
-            const f = formula.toUpperCase();
-            if ((f === upper) || (f.includes(upper))) {
-                formulas.push(formula);
+        const candidates = Molecule.detectFormulas(search);
+        if (candidates.length === 0) {
+            Molecule.#foundFormulas[search] = [];
+            return [];
+        }
+
+        const matched = new Set();
+        const canonicalMap = Molecule.#getCanonicalMap();
+        const plainCandidates = [];
+
+        for (const candidate of candidates) {
+            const canonicalKey = Molecule.getCanonicalKey(candidate);
+            const equivalents = canonicalMap.get(canonicalKey);
+            if (equivalents) {
+                for (const equivalent of equivalents) {
+                    matched.add(equivalent);
+                }
+            }
+            if (!candidate.includes('(') && !candidate.includes('[')) {
+                plainCandidates.push(candidate);
             }
         }
 
+        if (plainCandidates.length > 0) {
+            for (const formula in moleculeData) {
+                if (matched.has(formula)) {
+                    continue;
+                }
+                for (const candidate of plainCandidates) {
+                    if (Molecule.#containsFormulaSegment(formula, candidate)) {
+                        matched.add(formula);
+                        break;
+                    }
+                }
+            }
+        }
+
+        const formulas = [...matched];
         Molecule.#foundFormulas[search] = formulas;
         return formulas;
     }

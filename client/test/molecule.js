@@ -251,6 +251,104 @@ export default class MoleculeTest {
     }
 
     /**
+     * Test the detectFormulas method.
+     *
+     * @returns {integer} How many tests failed
+     */
+    static detectFormulas() {
+        const tests = [
+            [[''], []],
+            [[' '], []],
+            [['sodium'], []],
+            [['123'], []],
+            [['h0o'], []],
+            [['2h2o'], []],
+            [['ca(oh'], []],
+            [['ca()2'], []],
+            [['h2o'], ['H2O']],
+            [['H2O'], ['H2O']],
+            [['h2O'], ['H2O']],
+            [['nacl'], ['NaCl']],
+            [['NACL'], ['NaCl']],
+            [['nAcL'], ['NaCl']],
+            [['c6h12o6'], ['C6H12O6']],
+            [['fe2(so4)3'], ['Fe2(SO4)3']],
+            [['cf[b6o8(oh)5]'], ['Cf[B6O8(OH)5]', 'CF[B6O8(OH)5]']],
+            [['Co'], ['Co']],
+            [['CO'], ['CO', 'Co']],
+            [['co2'], ['CO2', 'Co2']],
+            [['hno3'], ['HNO3', 'HNo3']],
+            [['sio2'], ['SiO2', 'SIO2']],
+            [['ch3cooh'], ['CH3COOH', 'CH3CoOH']],
+        ];
+
+        return Test.run(Molecule.detectFormulas, tests);
+    }
+
+    /**
+     * Test the isFormula method.
+     *
+     * @returns {integer} How many tests failed
+     */
+    static isFormula() {
+        const tests = [
+            [[''], false],
+            [[' '], false],
+            [[null], false],
+            [[123], false],
+            [['123'], false],
+            [['2h2o'], false],
+            [['h0o'], false],
+            [['sodium'], false],
+            [['glucose'], false],
+            [['ca(oh'], false],
+            [['caoh)'], false],
+            [['ca()2'], false],
+            [['ca(oh]2'], false],
+            [['h2 o'], false],
+            [['h2o!'], false],
+            [['h2o'], true],
+            [['H2O'], true],
+            [['h2O'], true],
+            [['nacl'], true],
+            [['NACL'], true],
+            [['nAcL'], true],
+            [['c6h12o6'], true],
+            [['fe2(so4)3'], true],
+            [['cf[b6o8(oh)5]'], true],
+            [['oh2'], true],
+            [['w3'], true],
+        ];
+
+        return Test.run(Molecule.isFormula, tests);
+    }
+
+    /**
+     * Test the normalizeFormula method.
+     *
+     * @returns {integer} How many tests failed
+     */
+    static normalizeFormula() {
+        const tests = [
+            [[''], null],
+            [['sodium'], null],
+            [['h2o'], 'H2O'],
+            [['NACL'], 'NaCl'],
+            [['nAcL'], 'NaCl'],
+            [['c6h12o6'], 'C6H12O6'],
+            [['co2'], 'CO2'],
+            [['hno3'], 'HNO3'],
+            [['sio2'], 'SiO2'],
+            [['ch3cooh'], 'CH3COOH'],
+            [['Co'], 'Co'],
+            [['CO'], 'CO'],
+            [['fe2(so4)3'], 'Fe2(SO4)3'],
+        ];
+
+        return Test.run(Molecule.normalizeFormula, tests);
+    }
+
+    /**
      * Test the findFormulas method.
      *
      * @returns {integer} How many tests failed
@@ -259,8 +357,12 @@ export default class MoleculeTest {
         const tests = [
             [[''], []],
             [[' '], []],
+            [['sodium'], []],
             [['w3'], ['Nd2W3O12']],
             [['y3'], ['Y3Al5O12']],
+            [['oh2'], ['H2O']],
+            [['OH2'], ['H2O']],
+            [['ca(oh)2'], ['CaH2O2']],
         ];
 
         return Test.run(Molecule.findFormulas, tests);

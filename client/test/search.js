@@ -51,6 +51,8 @@ export default class SearchTest {
             [[' '], {elements: new Set(), molecules: {}}],
             [['he'], {elements: new Set([2]), molecules: {HeLi: ['Lithium helium'], Na2He: ['Disodium helide']}}],
             [['w3'], {elements: new Set([8, 60, 74]), molecules: {Nd2W3O12: ['Neodymium tungstate']}}],
+            [['oh2'], {elements: new Set([1, 8]), molecules: {H2O: ['Water']}}],
+            [['ca(oh)2'], {elements: new Set([1, 8, 20]), molecules: {CaH2O2: ['Calcium hydroxide']}}],
             [['magic'], {elements: new Set([1, 8, 9, 16, 51]), molecules: {HSbF6SO3: ['Magic acid']}}],
         ];
 

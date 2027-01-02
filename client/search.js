@@ -83,11 +83,14 @@ export default class Search {
             return molecules;
         }
 
+        const canonicalCandidates = new Set(
+            Molecule.detectFormulas(search).map(candidate => Molecule.getCanonicalKey(candidate))
+        );
         const upper = search.toUpperCase();
         for (const formula of found) {
             molecules[formula] = moleculeData[formula];
-            // Show elements when the formula matches exactly.
-            if (formula.toUpperCase() === upper) {
+            // Show elements when the formula matches exactly or equivalently.
+            if (formula.toUpperCase() === upper || canonicalCandidates.has(Molecule.getCanonicalKey(formula))) {
                 Search.addFormulaElements(elements, formula);
             }
         }
